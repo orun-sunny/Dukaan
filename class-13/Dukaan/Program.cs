@@ -4,6 +4,10 @@ using Dukaan.Infrastructure.Services;
 using Dukaan.Infrastructure.Data.Model;
 using Dukaan.Infrastructure.Data.DbContext;
 using Dukaan.Infrastructure.Data.Repositories;
+using Dukaan.Domain.Interfaces;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +27,28 @@ builder.Services.AddIdentity<Merchant, IdentityRole<Guid>>()
 
 // Register application-specific services and repositories
 builder.Services.AddScoped<TenantService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped(typeof(Repository<>)); // Registers the generic repository
+
+// Configure JWT Authentication
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"],
+        ValidAudience = builder.Configuration["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+    };
+});
 
 // Register OpenAPI (Swagger) for API documentation
 builder.Services.AddOpenApi();
@@ -44,6 +69,9 @@ if (app.Environment.IsDevelopment())
 
 // Redirects HTTP requests to HTTPS
 app.UseHttpsRedirection();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Maps controller routes (e.g., [Route("api/[controller]")])
 app.MapControllers();
